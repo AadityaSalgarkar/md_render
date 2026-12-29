@@ -54,7 +54,12 @@ curl -fsSL https://aadityasalgarkar.github.io/md_render/install.sh | sh
   renders a card whose options stay hidden until the eye button reveals them;
   an `<answer>…</answer>` inside (or anywhere) stays hidden until clicked,
   and a `<response></response>` inside is a box for a written answer that is
-  saved back into the tag in the markdown file
+  saved back into the tag in the markdown file. Its "Add photo" button opens
+  the camera on a phone, so a photo of handwritten working can be the answer
+- Photos: the camera button below the theme picker adds a photo (the camera
+  on a phone, a file picker elsewhere) to the end of the section in view.
+  Photos are shrunk to a 1600px JPEG and saved in `<doc>.assets/` beside the
+  markdown file (`lecture.md` → `lecture.assets/photo-20261229-153204.jpg`)
 - Experiment plots: a `<plot>` block with a little JSON draws line, bar,
   spider, histogram and scatter charts from trackio (wandb-compatible)
   logs, with a dropdown of views ("loss/ce: train vs val", "val/loss by

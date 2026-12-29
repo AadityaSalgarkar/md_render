@@ -167,6 +167,13 @@ A `<response>` works with or without `<enumerate>` options (with them, the
 reader explains their choice). Text you put inside the tag shows up in the
 box, so you can also pre-fill or correct an answer by editing the file.
 
+The box also has an "Add photo" button (the camera, on a phone). A photo is
+saved beside the document in `<doc>.assets/` and its image link is added to
+the answer, so a response can contain lines like
+`![photo](lecture.assets/photo-20261229-153204.jpg)`. Open that file to see
+the reader's handwritten working. The toolbar has the same camera button for
+adding a photo to the end of whichever section is in view.
+
 ## Experiment plots
 
 A `<plot>` block draws a chart from a trackio experiment database
