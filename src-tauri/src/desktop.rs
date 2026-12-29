@@ -71,6 +71,13 @@ fn write_file(path: String, content: String) -> Result<(), String> {
     .map_err(|e| format!("Failed to write file: {}", e))
 }
 
+/// Save a photo beside a document, in `<doc stem>.assets/`; returns the link
+/// to write into the document.
+#[tauri::command]
+fn save_image(doc_path: String, name: String, data: Vec<u8>) -> Result<String, String> {
+  crate::images::save_image(Path::new(&doc_path), &name, &data).map(|saved| saved.relative)
+}
+
 #[tauri::command]
 fn export_markdown(path: String, content: String) -> Result<String, String> {
   let output_path = export_path(&path);
@@ -173,6 +180,7 @@ pub fn run(documents: Vec<cli::Document>, sources: Vec<String>) {
     .invoke_handler(tauri::generate_handler![
       read_file,
       write_file,
+      save_image,
       export_markdown,
       get_launch_file,
       list_documents,

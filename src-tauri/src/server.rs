@@ -2,7 +2,8 @@
 //! the documents named on the command line.
 
 use axum::{
-  extract::{Query, State},
+  body::Bytes,
+  extract::{DefaultBodyLimit, Query, State},
   http::{header, HeaderMap, StatusCode, Uri},
   response::{IntoResponse, Response},
   routing::{get, post},
@@ -797,6 +798,45 @@ async fn read_asset(State(state): State<Shared>, Query(query): Query<PathQuery>)
   }
 }
 
+#[derive(Deserialize)]
+struct ImageQuery {
+  /// The open document the photo belongs to.
+  path: String,
+  /// Suggested file name; cleaned up and de-duplicated by `images::save_image`.
+  name: String,
+}
+
+/// Largest photo the page may upload. The page downscales camera shots well
+/// below this; the headroom is for an original kept when decoding fails.
+const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+
+/// Save a photo (raw bytes as the body) into `<doc stem>.assets/` beside an
+/// open document. The link to write into the document comes back.
+async fn upload_image(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Query(query): Query<ImageQuery>,
+  body: Bytes,
+) -> Response {
+  if !authorised(&headers, &state) {
+    return (StatusCode::UNAUTHORIZED, "invalid token").into_response();
+  }
+
+  let doc = match resolve_open_document(&state, &query.path) {
+    Ok(path) => path,
+    Err(response) => return response,
+  };
+
+  match crate::images::save_image(&doc, &query.name, &body) {
+    Ok(saved) => Json(serde_json::json!({
+      "path": saved.path.to_string_lossy(),
+      "relative": saved.relative,
+    }))
+    .into_response(),
+    Err(err) => (StatusCode::BAD_REQUEST, err).into_response(),
+  }
+}
+
 /// Add tabs to a running server. Guarded by the token from the state file, so
 /// only processes running as the same user can widen what the server reads.
 async fn add_documents(
@@ -1249,6 +1289,10 @@ pub fn router(state: Shared) -> Router {
     .route("/api/read", get(read_by_path))
     .route("/api/export", post(export_by_path))
     .route("/api/asset", get(read_asset))
+    .route(
+      "/api/image",
+      post(upload_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+    )
     .route("/api/documents", post(add_documents))
     .route("/api/view", get(get_view).put(put_view))
     .route("/api/shutdown", post(shutdown))
@@ -2658,6 +2702,83 @@ mod tests {
       let (status, body) = http(addr, get(addr, &format!("/{}/", name))).await;
       assert_eq!(status, 200);
       assert!(body.contains("__MD_RENDER_WORKSPACE__"));
+    });
+  }
+
+  #[test]
+  fn photos_upload_beside_an_open_document_and_are_then_served() {
+    let dir = temp_dir("image-upload");
+    let doc = dir.join("notes.md");
+    fs::write(&doc, "# notes").unwrap();
+    let stranger = temp_dir("image-upload-outside").join("other.md");
+    fs::write(&stranger, "# other").unwrap();
+
+    let shared: Shared = Arc::new(RwLock::new(ServerState::new(
+      specs_for(&[doc.clone()]),
+      "test-token".to_string(),
+    )));
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+      .enable_all()
+      .build()
+      .unwrap();
+
+    runtime.block_on(async move {
+      let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      let addr = listener.local_addr().unwrap();
+      tokio::spawn(async move {
+        let _ = axum::serve(listener, router(shared)).await;
+      });
+
+      let upload = |path: &Path, name: &str| {
+        format!("/api/image?path={}&name={}", path.display(), name)
+      };
+
+      let (status, _) = http(
+        addr,
+        with_token(addr, "POST", &upload(&doc, "board.jpg"), None, Some("jpeg")),
+      )
+      .await;
+      assert_eq!(status, 401);
+      assert!(!dir.join("notes.assets").exists());
+
+      let (status, body) = http(
+        addr,
+        with_token(addr, "POST", &upload(&doc, "board.jpg"), Some("test-token"), Some("jpeg")),
+      )
+      .await;
+      assert_eq!(status, 200, "{}", body);
+      let saved: serde_json::Value = serde_json::from_str(&body).unwrap();
+      assert_eq!(saved["relative"], "notes.assets/board.jpg");
+      assert_eq!(fs::read(dir.join("notes.assets/board.jpg")).unwrap(), b"jpeg");
+
+      // The same name again gets a new file rather than replacing the first.
+      let (_, body) = http(
+        addr,
+        with_token(addr, "POST", &upload(&doc, "board.jpg"), Some("test-token"), Some("more")),
+      )
+      .await;
+      assert!(body.contains("notes.assets/board-2.jpg"), "{}", body);
+
+      // What was uploaded is readable through the asset route the page uses.
+      let asset = format!("/api/asset?path={}", dir.join("notes.assets/board.jpg").display());
+      let (status, body) = http(addr, get(addr, &asset)).await;
+      assert_eq!(status, 200);
+      assert_eq!(body, "jpeg");
+
+      // Only open documents get photos, and only as images.
+      let (status, _) = http(
+        addr,
+        with_token(addr, "POST", &upload(&stranger, "x.jpg"), Some("test-token"), Some("x")),
+      )
+      .await;
+      assert_eq!(status, 403);
+      let (status, _) = http(
+        addr,
+        with_token(addr, "POST", &upload(&doc, "x.html"), Some("test-token"), Some("x")),
+      )
+      .await;
+      assert_eq!(status, 400);
     });
   }
 }

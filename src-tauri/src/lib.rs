@@ -4,6 +4,7 @@ mod cli;
 #[cfg(feature = "desktop")]
 mod desktop;
 mod experiments;
+mod images;
 mod remote;
 mod server;
 mod state;
