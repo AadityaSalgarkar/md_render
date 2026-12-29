@@ -674,6 +674,80 @@ body {
   cursor: default;
 }
 
+/* "Add photo": opens the camera on a phone, a file picker elsewhere. */
+.quiz-response-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.quiz-response-photo:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.quiz-response-photo:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.quiz-response-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.quiz-response-photos img {
+  display: block;
+  max-height: 9rem;
+  max-width: 100%;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+/* The camera buttons report on themselves: busy, then worked or failed. */
+.is-busy {
+  animation: camera-busy 1s ease-in-out infinite;
+}
+
+.floating-btn.is-done,
+.quiz-response-photo.is-done {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.floating-btn.is-failed,
+.quiz-response-photo.is-failed {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+@keyframes camera-busy {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Thumb-sized targets on a phone. */
+@media (pointer: coarse) {
+  .quiz-response-photo,
+  .quiz-response-save {
+    padding: 0.5rem 0.9rem;
+    font-size: 0.85rem;
+  }
+}
+
 /* Collapsible sections: the chevron owns the left gutter (Jupyter-style). */
 .section-toggle {
   position: absolute;

@@ -60,6 +60,11 @@ export interface Backend {
   assetUrl(path: string): string
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
+  /**
+   * Save a photo into `<doc stem>.assets/` beside the document at `docPath`.
+   * Resolves to the link to write into the document, relative to its folder.
+   */
+  saveImage(docPath: string, image: Blob, name: string): Promise<string>
   exportMarkdown(path: string, content: string): Promise<string>
   getLaunchFile(): Promise<string | null>
   /** The view the server is asking for; `null` where nothing can ask. */
@@ -138,6 +143,10 @@ export function desktopBackend(): Backend {
     },
     readFile: (path) => invoke<string>('read_file', { path }),
     writeFile: (path, content) => invoke<void>('write_file', { path, content }),
+    saveImage: async (docPath, image, name) => {
+      const data = Array.from(new Uint8Array(await image.arrayBuffer()))
+      return invoke<string>('save_image', { docPath, name, data })
+    },
     exportMarkdown: (path, content) =>
       invoke<string>('export_markdown', { path, content }),
     getLaunchFile: () => invoke<string | null>('get_launch_file'),
@@ -284,6 +293,23 @@ export function serverBackend(base = ''): Backend {
         body: JSON.stringify({ path, content }),
       })
       if (!response.ok) throw new Error(`could not save (${response.status})`)
+    },
+    saveImage: async (docPath, image, name) => {
+      const query = new URLSearchParams({ path: docPath, name })
+      const response = await fetch(`${base}/api/image?${query}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': image.type || 'application/octet-stream',
+          Authorization: `Bearer ${serverToken()}`,
+        },
+        body: image,
+      })
+      if (!response.ok) {
+        const reason = (await response.text()).trim()
+        throw new Error(reason || `could not save the photo (${response.status})`)
+      }
+      const body = await readJson<{ relative: string }>(response)
+      return body.relative
     },
     exportMarkdown: async (path, content) => {
       const response = await fetch(`${base}/api/export`, {

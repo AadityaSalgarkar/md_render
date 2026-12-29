@@ -1,5 +1,7 @@
 import { Children, createContext, isValidElement, useContext, useState } from 'react'
 import { QuizResponseContext } from './quizResponseContext'
+import { CameraButton, CameraIcon } from './CameraButton'
+import { imageLinks } from '../lib/photo'
 
 /**
  * Renderers for the <quiz> authoring tag (rewritten to md-quiz / md-enumerate /
@@ -114,12 +116,22 @@ export function Answer({ children, node }: TagProps) {
   )
 }
 
-type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'photo-saved' | 'photo-error'
+
+const STATUS_TEXT: Record<SaveStatus, string> = {
+  idle: '',
+  saving: '',
+  saved: 'Saved to the document',
+  error: 'Could not save the answer',
+  'photo-saved': 'Photo added to the answer',
+  'photo-error': 'Could not save the photo',
+}
 
 /**
  * <response> — a box for the reader's own answer. Saving writes the text into
  * the `<response>` tag in the markdown file, where the author (or a tutoring
- * agent) can read it back.
+ * agent) can read it back. A photo (the camera on a phone) is saved beside the
+ * document and its image link added to the answer straight away.
  */
 export function QuizResponse({ node, 'data-index': rawIndex }: TagProps & { 'data-index'?: string }) {
   void node
@@ -151,6 +163,25 @@ export function QuizResponse({ node, 'data-index': rawIndex }: TagProps & { 'dat
     }
   }
 
+  const addPhoto = responses.addPhoto
+  const attachPhoto = async (file: File) => {
+    if (!save || !addPhoto) return
+    setStatus('saving')
+    try {
+      const line = await addPhoto(file)
+      const next = [draft.trim(), line].filter(Boolean).join('\n')
+      await save(index, next)
+      setDraft(next)
+      setStatus('photo-saved')
+    } catch (err) {
+      console.error('md-render: could not add the photo', err)
+      setStatus('photo-error')
+    }
+  }
+
+  const photos = imageLinks(draft)
+  const resolveImage = responses.resolveImage ?? ((src: string) => src)
+
   return (
     <div className="quiz-response">
       <textarea
@@ -170,16 +201,30 @@ export function QuizResponse({ node, 'data-index': rawIndex }: TagProps & { 'dat
           }
         }}
       />
+      {photos.length > 0 && (
+        <div className="quiz-response-photos">
+          {photos.map((photo, i) => (
+            <a key={`${i}:${photo.src}`} href={resolveImage(photo.src)} target="_blank" rel="noreferrer">
+              <img src={resolveImage(photo.src)} alt={photo.alt || 'photo'} loading="lazy" />
+            </a>
+          ))}
+        </div>
+      )}
       <div className="quiz-response-foot">
         <span className="quiz-response-status" role="status">
-          {!save
-            ? 'Answers cannot be saved here'
-            : status === 'saved'
-              ? 'Saved to the document'
-              : status === 'error'
-                ? 'Could not save the answer'
-                : ''}
+          {!save ? 'Answers cannot be saved here' : STATUS_TEXT[status]}
         </span>
+        {save && addPhoto && (
+          <CameraButton
+            className="quiz-response-photo"
+            label="Add a photo to the answer"
+            disabled={status === 'saving'}
+            onPhoto={attachPhoto}
+          >
+            <CameraIcon />
+            <span>Add photo</span>
+          </CameraButton>
+        )}
         {save && (
           <button
             type="button"
