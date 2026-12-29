@@ -26,16 +26,24 @@ function normalizePosix(path: string): string {
   return (isAbsolute ? '/' : '') + out.join('/')
 }
 
+/** `decodeURIComponent`, leaving text with a stray `%` as it was. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
 /**
  * Resolve a markdown image path to an absolute POSIX path. `file://` URLs are
  * unwrapped, relative paths are joined onto `baseDir`, absolute paths pass
  * through. Relative paths with no `baseDir` are returned unchanged.
  */
 export function resolvePath(baseDir: string | null | undefined, src: string): string {
-  let path = src
-  if (path.startsWith('file://')) {
-    path = decodeURIComponent(path.slice('file://'.length))
-  }
+  // The markdown renderer percent-encodes image URLs (`a b.png` arrives as
+  // `a%20b.png`); a file path needs the characters back.
+  let path = safeDecode(src.startsWith('file://') ? src.slice('file://'.length) : src)
   if (!path.startsWith('/')) {
     if (!baseDir) return path
     path = `${baseDir.replace(/\/+$/, '')}/${path}`

@@ -39,6 +39,11 @@ describe('resolvePath', () => {
   it('leaves a relative path unresolved when there is no base directory', () => {
     expect(resolvePath(null, 'pic.png')).toBe('pic.png')
   })
+
+  it('decodes the percent-encoding the markdown renderer adds', () => {
+    expect(resolvePath('/docs', 'my%20notes.assets/a%20b.png')).toBe('/docs/my notes.assets/a b.png')
+    expect(resolvePath('/docs', '100%.png')).toBe('/docs/100%.png')
+  })
 })
 
 describe('resolveImageSrc', () => {
