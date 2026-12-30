@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/AadityaSalgarkar/md_render/compare/v0.16.0...v0.17.0) (2026-12-30)
+
+
+### Features
+
+* **images:** save photos beside a document in &lt;doc&gt;.assets/ ([6d0dd2f](https://github.com/AadityaSalgarkar/md_render/commit/6d0dd2fdabdcee56c54037f1722533db6e16be65))
+* **photo:** add photos from the camera to quiz answers and sections ([59aadd9](https://github.com/AadityaSalgarkar/md_render/commit/59aadd94bb181075337c2fc7a55fc7a72e7cbf86))
+* **photo:** add photos from the phone camera to quiz answers and sections ([b81d1ba](https://github.com/AadityaSalgarkar/md_render/commit/b81d1ba01b1c646494328a05250dadb610102a79))
+
+
+### Bug Fixes
+
+* **images:** load local images whose path has spaces ([98a0cfa](https://github.com/AadityaSalgarkar/md_render/commit/98a0cfa7bdc6792f2d2feb7f4a021ca9e542bb40))
+* **quiz:** let the answer box's buttons wrap on a narrow screen ([dc50fb1](https://github.com/AadityaSalgarkar/md_render/commit/dc50fb1ef9dda80d063e5a40462740e85f209577))
+
 ## [0.16.0](https://github.com/AadityaSalgarkar/md_render/compare/v0.15.0...v0.16.0) (2026-11-13)
 
 
