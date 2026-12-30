@@ -8,8 +8,10 @@ import {
   useCallback,
   useRef,
   useEffect,
+  type MutableRefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
+import { sectionInView } from '../lib/photo'
 import { motion } from 'framer-motion'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -54,6 +56,13 @@ interface PreviewProps {
   tikz?: TikzApi
   /** Saves a quiz's written answer into the document; absent where it cannot be written. */
   onQuizResponse?: (index: number, text: string) => Promise<void>
+  /** Saves a photo beside the document; resolves to its markdown image line. */
+  onAddPhoto?: (file: File) => Promise<string>
+  /**
+   * Filled with a function telling which section is being read; see
+   * sectionInView. Lets the toolbar's photo button add to that section.
+   */
+  sectionProbeRef?: MutableRefObject<(() => number) | null>
 }
 
 /** Collapse state shared with the heading and section renderers. */
@@ -85,6 +94,8 @@ export function Preview({
   experiments,
   tikz,
   onQuizResponse,
+  onAddPhoto,
+  sectionProbeRef,
 }: PreviewProps) {
   const plotEnvironment = useMemo<PlotEnvironment>(
     () => ({ experiments, tikz, baseDir, documentKey }),
@@ -132,9 +143,26 @@ export function Preview({
     [content],
   )
   const quizResponses = useMemo<QuizResponses>(
-    () => ({ values: readQuizResponses(content), save: onQuizResponse }),
-    [content, onQuizResponse],
+    () => ({
+      values: readQuizResponses(content),
+      save: onQuizResponse,
+      addPhoto: onAddPhoto,
+      resolveImage: (src: string) => resolveImageSrc(src, baseDir, assetUrl),
+    }),
+    [content, onQuizResponse, onAddPhoto, baseDir, assetUrl],
   )
+
+  useEffect(() => {
+    if (!sectionProbeRef) return
+    sectionProbeRef.current = () => {
+      const scroller = scrollRef.current
+      const article = articleRef.current
+      return scroller && article ? sectionInView(scroller, article) : -1
+    }
+    return () => {
+      sectionProbeRef.current = null
+    }
+  }, [sectionProbeRef])
 
   const components: Components = useMemo(() => ({
     pre: ({ children, ...props }) => <PreWithCopy {...props}>{children}</PreWithCopy>,

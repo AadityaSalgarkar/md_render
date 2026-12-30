@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { render, fireEvent, within } from '@testing-library/react'
+import { render, fireEvent, waitFor, within } from '@testing-library/react'
 import { Preview } from '../components/Preview'
 import { useState } from 'react'
 import { blankQuizResponses, prepareQuizBlocks, readQuizResponses, writeQuizResponse } from '../lib/quiz'
+import { imageMarkdown, preparePhoto } from '../lib/photo'
 
 const QUIZ_DOC = `# Study Sheet
 
@@ -277,3 +278,114 @@ describe('quiz response box', () => {
     expect(article().getByRole('textbox', { name: 'Your answer' })).toHaveValue('written by an agent')
   })
 })
+
+/**
+ * The folder a document's photos go in, held in memory: the same naming rules
+ * as images::save_image (raster types only, never overwrite), so the page is
+ * exercised against a store that refuses what the server would.
+ */
+class PhotoFolder {
+  files = new Map<string, Blob>()
+  constructor(private readonly folder: string) {}
+  save(image: Blob, name: string): string {
+    const match = /^(.*)\.([a-z0-9]+)$/i.exec(name)
+    if (!match || !['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'].includes(match[2].toLowerCase())) {
+      throw new Error(`${name} is not a supported image type`)
+    }
+    let file = name
+    for (let n = 2; this.files.has(file); n++) file = `${match[1]}-${n}.${match[2]}`
+    this.files.set(file, image)
+    return `${this.folder}/${file}`
+  }
+}
+
+function PhotoHarness({ initial, folder, onChange }: { initial: string; folder: PhotoFolder; onChange: (next: string) => void }) {
+  const [content, setContent] = useState(initial)
+  const save = async (index: number, text: string) => {
+    const next = writeQuizResponse(content, index, text)
+    if (next === null) throw new Error('no such response')
+    setContent(next)
+    onChange(next)
+  }
+  const addPhoto = async (file: File) => {
+    const { image, name } = await preparePhoto(file, new Date(2026, 11, 29, 9, 5, 3))
+    return imageMarkdown(folder.save(image, name))
+  }
+  return (
+    <Preview
+      content={content}
+      tocOpen={false}
+      baseDir="/notes"
+      assetUrl={(path) => `/api/asset?path=${encodeURIComponent(path)}`}
+      onQuizResponse={save}
+      onAddPhoto={addPhoto}
+    />
+  )
+}
+
+describe('photos in a quiz answer', () => {
+  const doc = `<quiz>Sketch the decision boundary.
+<response></response>
+</quiz>
+`
+
+  const takePhoto = (file: File) => {
+    const input = article().getByTestId('camera-input')
+    fireEvent.change(input, { target: { files: [file] } })
+  }
+
+  it('saves the photo and links it in the answer straight away', async () => {
+    const folder = new PhotoFolder('lecture 1.assets')
+    let saved = ''
+    render(<PhotoHarness initial={doc} folder={folder} onChange={(next) => (saved = next)} />)
+    const box = await article().findByRole('textbox', { name: 'Your answer' })
+    fireEvent.change(box, { target: { value: 'It curves around the cluster.' } })
+
+    takePhoto(new File(['board'], 'IMG_0001.png', { type: 'image/png' }))
+
+    await article().findByText('Photo added to the answer')
+    expect([...folder.files.keys()]).toEqual(['photo-20261229-090503.png'])
+    expect(saved).toContain(
+      '<response>It curves around the cluster.\n![photo](lecture%201.assets/photo-20261229-090503.png)</response>',
+    )
+    const thumbnail = article().getByRole('img', { name: 'photo' })
+    expect(thumbnail).toHaveAttribute(
+      'src',
+      `/api/asset?path=${encodeURIComponent('/notes/lecture 1.assets/photo-20261229-090503.png')}`,
+    )
+    // Nothing left unsaved: the typed text went in with the photo.
+    expect(article().getByRole('button', { name: 'Save answer' })).toBeDisabled()
+  })
+
+  it('keeps both photos when two are taken', async () => {
+    const folder = new PhotoFolder('notes.assets')
+    let saved = ''
+    render(<PhotoHarness initial={doc} folder={folder} onChange={(next) => (saved = next)} />)
+    await article().findByRole('textbox', { name: 'Your answer' })
+    takePhoto(new File(['one'], 'a.png', { type: 'image/png' }))
+    await article().findByText('Photo added to the answer')
+    takePhoto(new File(['two'], 'b.png', { type: 'image/png' }))
+    await waitFor(() => expect(article().getAllByRole('img', { name: 'photo' })).toHaveLength(2))
+    expect(saved).toContain(
+      '<response>![photo](notes.assets/photo-20261229-090503.png)\n![photo](notes.assets/photo-20261229-090503-2.png)</response>',
+    )
+  })
+
+  it('says so and leaves the answer alone when the photo cannot be saved', async () => {
+    const folder = new PhotoFolder('notes.assets')
+    let saved: string | null = null
+    render(<PhotoHarness initial={doc} folder={folder} onChange={(next) => (saved = next)} />)
+    await article().findByRole('textbox', { name: 'Your answer' })
+    takePhoto(new File(['heic'], 'IMG.HEIC', { type: 'image/heic' }))
+    await article().findByText('Could not save the photo')
+    expect(saved).toBeNull()
+    expect(folder.files.size).toBe(0)
+  })
+
+  it('offers no photo button where answers cannot be saved', async () => {
+    render(<Preview content={doc} tocOpen={false} onAddPhoto={async () => 'x'} />)
+    await article().findByRole('textbox', { name: 'Your answer' })
+    expect(article().queryByRole('button', { name: 'Add a photo to the answer' })).toBeNull()
+  })
+})
+

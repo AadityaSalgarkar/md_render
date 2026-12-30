@@ -21,6 +21,9 @@ import {
 } from './lib/backend'
 import { pendingViewCommand, readAppliedSeq, writeAppliedSeq } from './lib/viewState'
 import { writeQuizResponse } from './lib/quiz'
+import { imageMarkdown, insertAtSectionEnd, preparePhoto } from './lib/photo'
+import { messageOf } from './lib/backendError'
+import { CameraButton } from './components/CameraButton'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link'
@@ -523,6 +526,30 @@ export default function App() {
     }
   }, [saveContentToFile])
 
+  /** Shrink a photo and save it beside the open document; resolves to its image line. */
+  const handleAddPhoto = useCallback(async (file: File) => {
+    const path = filePathRef.current
+    if (!path) throw new Error('open a markdown file to add photos to it')
+    const { image, name } = await preparePhoto(file)
+    const relative = await backendRef.current.saveImage(path, image, name)
+    return imageMarkdown(relative)
+  }, [])
+
+  // Which section the preview is showing, for the toolbar's photo button.
+  const sectionProbeRef = useRef<(() => number) | null>(null)
+
+  const handleToolbarPhoto = useCallback(async (file: File) => {
+    try {
+      const line = await handleAddPhoto(file)
+      const section = sectionProbeRef.current?.() ?? null
+      await saveContentToFile(insertAtSectionEnd(contentRef.current, section, line))
+      setSaveState('Photo added to the markdown file.')
+    } catch (err) {
+      setSaveState(`Could not add the photo: ${messageOf(err)}`)
+      throw err
+    }
+  }, [handleAddPhoto, saveContentToFile])
+
   const handleRefreshComments = useCallback(async () => {
     try {
       await syncOpenFile('manual')
@@ -653,6 +680,8 @@ export default function App() {
   }, [isDragging, handleMouseMove, handleMouseUp])
 
   const readOnly = !backend.writable
+  // Photos are saved beside the open file, so they need one (not the sample).
+  const canAddPhotos = !readOnly && filePath !== null
 
   return (
     <div className="h-screen flex flex-col overflow-hidden relative">
@@ -731,6 +760,14 @@ export default function App() {
         </motion.button>
 
         <ThemePicker themes={themes} activeId={themeId} onSelect={setTheme} />
+
+        {canAddPhotos && (
+          <CameraButton
+            className="floating-btn"
+            label="Add a photo to the section in view"
+            onPhoto={handleToolbarPhoto}
+          />
+        )}
       </div>
 
       <div ref={containerRef} className="flex-1 flex overflow-hidden">
@@ -781,6 +818,8 @@ export default function App() {
             experiments={backend.experiments}
             tikz={backend.tikz}
             onQuizResponse={readOnly ? undefined : handleQuizResponse}
+            onAddPhoto={canAddPhotos ? handleAddPhoto : undefined}
+            sectionProbeRef={sectionProbeRef}
           />
         </motion.div>
         <CommentPane
